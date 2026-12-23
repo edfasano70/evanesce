@@ -1,0 +1,9 @@
+{
+  "require": {
+    "minishlink/web-push": "^10.1"
+  },
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}

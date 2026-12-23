@@ -1,0 +1,1326 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="./icons/icon-192.png" type="image/png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <title>EVANESCE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #000;
+      color: #e4e4e7;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      overscroll-behavior: none;
+    }
+    .blur-secret { filter: blur(12px); transition: filter 0.15s ease, opacity 0.2s ease; }
+    .reveal-secret { filter: blur(0px); }
+    @keyframes fadeBurn {
+      0% { opacity: 1; filter: blur(0px); transform: scale(1); }
+      100% { opacity: 0; filter: blur(16px); transform: scale(0.96); }
+    }
+    .burn { animation: fadeBurn 0.45s forwards ease-out; }
+    .hold-area { touch-action: none; -webkit-touch-callout: none; }
+    #message-image {
+      max-width: 100%;
+      max-height: 55vh;
+      object-fit: contain;
+      pointer-events: none;
+      -webkit-user-drag: none;
+      border-radius: 0.25rem;
+    }
+    #qr-canvas { width: 100%; height: auto; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body class="font-mono h-screen flex flex-col justify-between p-4" oncontextmenu="return false;">
+
+  <div id="login-screen" class="flex-1 flex flex-col items-center justify-center max-w-sm mx-auto w-full gap-6">
+    <div class="text-center space-y-2">
+      <h1 class="text-2xl tracking-[0.35em] font-semibold text-zinc-100">EVANESCE</h1>
+      <p class="text-xs text-zinc-500">Sin historial. Sin rastro. Cifrado local.</p>
+    </div>
+    <div class="w-full space-y-3">
+      <input id="room-input" type="password" placeholder="CÓDIGO SECRETO DE SALA" autocomplete="off"
+        class="w-full bg-zinc-950 border border-zinc-800 rounded px-4 py-3 text-center text-sm tracking-widest focus:outline-none focus:border-zinc-500 text-zinc-100" />
+      <button id="enter-btn"
+        class="w-full bg-zinc-100 text-black font-semibold py-3 rounded text-xs tracking-[0.25em] hover:bg-white active:scale-[0.98] transition">
+        ENTRAR
+      </button>
+      <div class="grid grid-cols-2 gap-3">
+        <button id="random-room-btn" type="button"
+          class="bg-zinc-950 border border-zinc-800 text-zinc-300 px-3 py-3 rounded text-[10px] tracking-[0.15em] hover:text-zinc-100 active:scale-[0.98] transition">
+          GENERAR SALA
+        </button>
+        <button id="scan-qr-btn" type="button"
+          class="bg-zinc-950 border border-zinc-800 text-zinc-300 px-3 py-3 rounded text-[10px] tracking-[0.15em] hover:text-zinc-100 active:scale-[0.98] transition">
+          ESCANEAR QR
+        </button>
+      </div>
+      <p id="login-error" class="text-xs text-red-400 text-center min-h-[1rem]"></p>
+    </div>
+  </div>
+
+  <div id="chat-screen" class="hidden flex-1 flex flex-col justify-between max-w-md mx-auto w-full min-h-0">
+    <div class="flex items-center justify-between border-b border-zinc-900 pb-3">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span class="text-xs tracking-[0.25em] text-zinc-400">EN LÍNEA</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="qr-share-btn" type="button" class="text-[10px] tracking-widest text-zinc-500 hover:text-zinc-200 whitespace-nowrap">COMPARTIR QR</button>
+        <div class="relative">
+          <button id="exit-btn" type="button" aria-expanded="false" class="text-[11px] tracking-widest text-zinc-500 hover:text-zinc-200">SALIR</button>
+          <div id="exit-menu" class="hidden absolute right-0 top-full mt-2 w-56 bg-zinc-950 border border-zinc-800 rounded p-3 shadow-xl z-20 text-left space-y-3">
+            <p class="text-[10px] leading-relaxed tracking-widest text-zinc-400">¿SALIR DE LA SALA?<br>SE BORRARÁ EL CÓDIGO GUARDADO</p>
+            <div class="flex gap-2">
+              <button id="exit-confirm" type="button" class="flex-1 bg-zinc-100 text-black font-semibold px-2 py-2 rounded text-[10px] tracking-widest hover:bg-white active:scale-[0.98] transition">SÍ, SALIR</button>
+              <button id="exit-cancel" type="button" class="flex-1 bg-zinc-950 border border-zinc-800 text-zinc-300 px-2 py-2 rounded text-[10px] tracking-widest hover:text-zinc-100 active:scale-[0.98] transition">CANCELAR</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p id="status-line" class="text-[10px] tracking-widest text-zinc-600 text-center py-2 min-h-[1.25rem]"></p>
+    <div class="flex justify-center pb-2">
+      <button id="notif-btn" type="button"
+        class="text-[10px] tracking-widest text-zinc-500 hover:text-zinc-200 border border-zinc-900 rounded px-3 py-1.5 transition disabled:opacity-40">
+        ACTIVAR NOTIFICACIONES
+      </button>
+    </div>
+
+    <main id="messages" class="flex-1 flex items-center justify-center min-h-0 py-4">
+      <p id="empty-state" class="text-xs text-zinc-600 text-center tracking-widest">ESPERANDO MENSAJES...</p>
+      <div id="message-card" class="hidden hold-area w-full bg-zinc-950 border border-zinc-800 rounded p-6 text-center space-y-4">
+        <div id="message-content" class="blur-secret w-full">
+          <p id="message-text" class="text-base sm:text-lg break-words whitespace-pre-wrap text-zinc-100"></p>
+          <img id="message-image" class="hidden mx-auto" alt="" draggable="false" />
+        </div>
+        <p id="hold-hint" class="text-[10px] tracking-[0.2em] text-zinc-600">MANTÉN PRESIONADO PARA LEER</p>
+      </div>
+    </main>
+
+    <form id="send-form" class="flex flex-col gap-2 pt-3 border-t border-zinc-900">
+      <div id="photo-preview-wrap" class="hidden">
+        <div class="flex items-center gap-3 bg-zinc-950 border border-zinc-800 rounded p-2">
+          <img id="photo-preview" alt="" draggable="false" class="h-16 w-16 object-cover rounded border border-zinc-800 pointer-events-none" />
+          <p id="photo-info" class="flex-1 min-w-0 text-[10px] tracking-widest text-zinc-500 break-words"></p>
+          <button id="photo-remove" type="button" class="text-[10px] tracking-widest text-zinc-500 hover:text-zinc-200 px-2 py-1 disabled:opacity-40">QUITAR</button>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <input id="photo-input" type="file" accept="image/*" class="hidden" />
+        <button id="photo-btn" type="button" class="bg-zinc-950 border border-zinc-800 text-zinc-300 hover:text-zinc-100 px-3 rounded text-[11px] tracking-[0.2em] active:scale-[0.98] transition disabled:opacity-40">FOTO</button>
+        <input id="message-input" type="text" maxlength="2000" placeholder="ESCRIBE UN MENSAJE..."
+          autocomplete="off"
+          class="flex-1 min-w-0 bg-zinc-950 border border-zinc-800 rounded px-3 py-3 text-sm focus:outline-none focus:border-zinc-500 text-zinc-100 disabled:opacity-40" />
+        <button id="send-btn" type="submit"
+          class="bg-zinc-100 text-black font-semibold px-4 rounded text-[11px] tracking-[0.2em] hover:bg-white active:scale-[0.98] transition disabled:opacity-40">
+          ENVIAR
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <div id="qr-share-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-xs bg-zinc-950 border border-zinc-800 rounded p-5 text-center space-y-4" role="dialog" aria-modal="true" aria-labelledby="qr-share-title">
+      <h2 id="qr-share-title" class="text-xs tracking-[0.25em] text-zinc-300">QR DE LA SALA</h2>
+      <canvas id="qr-canvas" class="mx-auto w-full max-w-[240px] rounded bg-white"></canvas>
+      <p id="qr-room-code" class="text-[10px] tracking-widest text-zinc-500 break-all"></p>
+      <p id="qr-share-status" class="text-[10px] tracking-widest text-zinc-500 min-h-[1rem]"></p>
+      <div class="flex gap-2">
+        <button id="qr-share-action" type="button" class="flex-1 bg-zinc-100 text-black font-semibold px-3 py-2.5 rounded text-[10px] tracking-widest hover:bg-white active:scale-[0.98] transition">COMPARTIR</button>
+        <button id="qr-share-close" type="button" class="flex-1 bg-zinc-950 border border-zinc-800 text-zinc-300 px-3 py-2.5 rounded text-[10px] tracking-widest hover:text-zinc-100 active:scale-[0.98] transition">CERRAR</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="scan-modal" class="hidden fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-zinc-950 border border-zinc-800 rounded p-4 text-center space-y-3" role="dialog" aria-modal="true" aria-labelledby="scan-title">
+      <h2 id="scan-title" class="text-xs tracking-[0.25em] text-zinc-300">ESCANEAR QR DE SALA</h2>
+      <div id="qr-reader" class="w-full overflow-hidden rounded bg-black"></div>
+      <p id="scan-status" class="text-[10px] tracking-widest text-zinc-500 min-h-[1rem]"></p>
+      <button id="scan-close" type="button" class="w-full bg-zinc-950 border border-zinc-800 text-zinc-300 px-3 py-2.5 rounded text-[10px] tracking-widest hover:text-zinc-100 active:scale-[0.98] transition">CERRAR</button>
+    </div>
+  </div>
+
+  <script src="./vendor/qrious.min.js"></script>
+  <script src="./vendor/html5-qrcode.min.js"></script>
+  <script>
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const MAX_CIPHERTEXT_CHARS = 5000000;
+
+    const loginScreen = document.getElementById('login-screen');
+    const chatScreen = document.getElementById('chat-screen');
+    const roomInput = document.getElementById('room-input');
+    const enterBtn = document.getElementById('enter-btn');
+    const loginError = document.getElementById('login-error');
+    const exitBtn = document.getElementById('exit-btn');
+    const exitMenu = document.getElementById('exit-menu');
+    const exitConfirm = document.getElementById('exit-confirm');
+    const exitCancel = document.getElementById('exit-cancel');
+    const statusLine = document.getElementById('status-line');
+    const emptyState = document.getElementById('empty-state');
+    const messageCard = document.getElementById('message-card');
+    const messageContent = document.getElementById('message-content');
+    const messageText = document.getElementById('message-text');
+    const messageImage = document.getElementById('message-image');
+    const holdHint = document.getElementById('hold-hint');
+    const sendForm = document.getElementById('send-form');
+    const messageInput = document.getElementById('message-input');
+    const sendBtn = document.getElementById('send-btn');
+    const photoInput = document.getElementById('photo-input');
+    const photoBtn = document.getElementById('photo-btn');
+    const photoPreviewWrap = document.getElementById('photo-preview-wrap');
+    const photoPreview = document.getElementById('photo-preview');
+    const photoInfo = document.getElementById('photo-info');
+    const photoRemove = document.getElementById('photo-remove');
+    const randomRoomBtn = document.getElementById('random-room-btn');
+    const scanQrBtn = document.getElementById('scan-qr-btn');
+    const qrShareBtn = document.getElementById('qr-share-btn');
+    const qrShareModal = document.getElementById('qr-share-modal');
+    const qrCanvas = document.getElementById('qr-canvas');
+    const qrRoomCode = document.getElementById('qr-room-code');
+    const qrShareStatus = document.getElementById('qr-share-status');
+    const qrShareAction = document.getElementById('qr-share-action');
+    const qrShareClose = document.getElementById('qr-share-close');
+    const scanModal = document.getElementById('scan-modal');
+    const qrReader = document.getElementById('qr-reader');
+    const scanStatus = document.getElementById('scan-status');
+    const scanClose = document.getElementById('scan-close');
+    const notifBtn = document.getElementById('notif-btn');
+
+    const ROOM_STORAGE_KEY = 'evanesce_room_code';
+    const CLIENT_STORAGE_KEY = 'evanesce_client_id';
+    const PUSH_PREF_KEY = 'evanesce_push_enabled';
+    const ROOM_WORDS = [
+      'luna', 'sombra', 'fuego', 'viento', 'eco', 'nube', 'bosque', 'mar',
+      'estrella', 'silencio', 'ceniza', 'bruma', 'cristal', 'trueno', 'aurora',
+      'espejo', 'rio', 'noche', 'faro', 'vela', 'hoja', 'piedra', 'lluvia', 'sol'
+    ];
+
+    const state = {
+      roomCode: '',
+      roomHash: '',
+      key: null,
+      senderId: '',
+      clientId: '',
+      sessionId: 0
+    };
+
+    let activeMessage = null;
+    let burning = false;
+    let burnTimer = null;
+    let pollTimer = null;
+    let pollInFlight = false;
+    let statusTimer = null;
+    let selectedPhoto = null;
+    let photoProcessing = false;
+    let sending = false;
+    let qrInstance = null;
+    let qrScanner = null;
+    let scanActive = false;
+    let scanStarting = false;
+    let scanHandling = false;
+    let pushActive = false;
+    let pushBusy = false;
+    let vapidPublicKeyCache = null;
+
+    function setStatus(text, clearAfter = 0) {
+      statusLine.textContent = text;
+      if (statusTimer) {
+        clearTimeout(statusTimer);
+        statusTimer = null;
+      }
+      if (clearAfter > 0) {
+        statusTimer = setTimeout(() => {
+          statusLine.textContent = '';
+          statusTimer = null;
+        }, clearAfter);
+      }
+    }
+
+    function bytesToBase64(bytes) {
+      let binary = '';
+      const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+      for (let i = 0; i < arr.length; i++) {
+        binary += String.fromCharCode(arr[i]);
+      }
+      return btoa(binary);
+    }
+
+    function base64ToBytes(value) {
+      const binary = atob(value);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+    }
+
+    async function sha256Hex(text) {
+      const digest = await crypto.subtle.digest('SHA-256', enc.encode(text));
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    }
+
+    async function deriveKey(roomCode, roomHash) {
+      const keyMaterial = await crypto.subtle.importKey(
+        'raw',
+        enc.encode(roomCode),
+        'PBKDF2',
+        false,
+        ['deriveKey']
+      );
+      return crypto.subtle.deriveKey(
+        {
+          name: 'PBKDF2',
+          salt: enc.encode(roomHash),
+          iterations: 100000,
+          hash: 'SHA-256'
+        },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    }
+
+    async function encryptMessage(text) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ciphertext = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv },
+        state.key,
+        enc.encode(text)
+      );
+      return {
+        ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
+        iv: bytesToBase64(iv)
+      };
+    }
+
+    async function decryptMessage(ciphertext, iv) {
+      const plaintext = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: base64ToBytes(iv) },
+        state.key,
+        base64ToBytes(ciphertext)
+      );
+      return dec.decode(plaintext);
+    }
+
+    function parseEnvelope(raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          if (parsed.type === 'image' && typeof parsed.data === 'string') {
+            return {
+              type: 'image',
+              mime: typeof parsed.mime === 'string' ? parsed.mime : 'image/jpeg',
+              data: parsed.data
+            };
+          }
+          if (parsed.type === 'text' && typeof parsed.text === 'string') {
+            return { type: 'text', text: parsed.text };
+          }
+        }
+      } catch (e) {}
+      return { type: 'text', text: raw };
+    }
+
+    function loadImageSource(file) {
+      if (typeof createImageBitmap === 'function') {
+        return createImageBitmap(file, { imageOrientation: 'from-image' })
+          .catch(() => createImageBitmap(file))
+          .catch(() => loadImageElement(file));
+      }
+      return loadImageElement(file);
+    }
+
+    function loadImageElement(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('Invalid image'));
+        };
+        img.src = url;
+      });
+    }
+
+    function drawToCanvas(source, maxDim) {
+      const sourceWidth = source.width || source.naturalWidth;
+      const sourceHeight = source.height || source.naturalHeight;
+      const scale = Math.min(1, maxDim / Math.max(sourceWidth, sourceHeight));
+      const width = Math.max(1, Math.round(sourceWidth * scale));
+      const height = Math.max(1, Math.round(sourceHeight * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(source, 0, 0, width, height);
+      return canvas;
+    }
+
+    function canvasToBlob(canvas, type, quality) {
+      return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error('Image conversion failed'));
+        }, type, quality);
+      });
+    }
+
+    async function compressImage(file) {
+      if (file.type && !file.type.startsWith('image/')) {
+        throw new Error('Not an image');
+      }
+      const source = await loadImageSource(file);
+      const sourceWidth = source.width || source.naturalWidth;
+      const sourceHeight = source.height || source.naturalHeight;
+      if (!sourceWidth || !sourceHeight) {
+        if (typeof source.close === 'function') source.close();
+        throw new Error('Invalid image');
+      }
+      const maxDims = [1600, 1280, 1024];
+      const qualities = [0.8, 0.7, 0.6, 0.5];
+      const originalMax = Math.max(sourceWidth, sourceHeight);
+      const triedDims = new Set();
+      let result = null;
+      try {
+        for (const dim of maxDims) {
+          const effectiveDim = Math.min(dim, originalMax);
+          if (triedDims.has(effectiveDim)) continue;
+          triedDims.add(effectiveDim);
+          const canvas = drawToCanvas(source, effectiveDim);
+          for (const quality of qualities) {
+            const blob = await canvasToBlob(canvas, 'image/jpeg', quality);
+            const data = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
+            const envelope = JSON.stringify({ type: 'image', mime: 'image/jpeg', data });
+            const envelopeBytes = enc.encode(envelope).length;
+            const cipherChars = Math.ceil((envelopeBytes + 16) / 3) * 4;
+            if (cipherChars <= MAX_CIPHERTEXT_CHARS) {
+              result = {
+                blob,
+                envelope,
+                previewUrl: URL.createObjectURL(blob)
+              };
+              break;
+            }
+          }
+          if (result) break;
+        }
+      } finally {
+        if (typeof source.close === 'function') source.close();
+      }
+      if (!result) throw new Error('Image too large');
+      return result;
+    }
+
+    function getSenderId() {
+      try {
+        let id = sessionStorage.getItem('evanesce_sender_id');
+        if (!id) {
+          id = (crypto.randomUUID && crypto.randomUUID()) || randomId();
+          sessionStorage.setItem('evanesce_sender_id', id);
+        }
+        return id;
+      } catch (e) {
+        return randomId();
+      }
+    }
+
+    function getClientId() {
+      try {
+        let id = localStorage.getItem(CLIENT_STORAGE_KEY);
+        if (!id) {
+          id = (crypto.randomUUID && crypto.randomUUID()) || randomId();
+          localStorage.setItem(CLIENT_STORAGE_KEY, id);
+        }
+        return id;
+      } catch (e) {
+        return randomId();
+      }
+    }
+
+    function randomId() {
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+      return [
+        hex.slice(0, 8),
+        hex.slice(8, 12),
+        hex.slice(12, 16),
+        hex.slice(16, 20),
+        hex.slice(20)
+      ].join('-');
+    }
+
+    function updateComposerState() {
+      const hasPhoto = selectedPhoto !== null;
+      const hasText = messageInput.value.trim().length > 0;
+      const busy = sending || photoProcessing || !state.key;
+      sendBtn.disabled = busy || (!hasPhoto && !hasText);
+      photoBtn.disabled = busy;
+      photoInput.disabled = busy;
+      photoRemove.disabled = busy;
+      messageInput.disabled = busy || hasPhoto;
+    }
+
+    function clearSelectedPhoto() {
+      if (selectedPhoto && selectedPhoto.previewUrl) {
+        URL.revokeObjectURL(selectedPhoto.previewUrl);
+      }
+      selectedPhoto = null;
+      photoPreview.removeAttribute('src');
+      photoInfo.textContent = '';
+      photoPreviewWrap.classList.add('hidden');
+      photoInput.value = '';
+    }
+
+    function hideMessageNow() {
+      if (burnTimer) {
+        clearTimeout(burnTimer);
+        burnTimer = null;
+      }
+      if (activeMessage && activeMessage.url) {
+        URL.revokeObjectURL(activeMessage.url);
+      }
+      activeMessage = null;
+      burning = false;
+      messageCard.classList.remove('burn', 'reveal-secret', 'blur-secret');
+      messageCard.classList.add('hidden');
+      messageContent.classList.remove('reveal-secret', 'blur-secret');
+      messageText.textContent = '';
+      messageText.classList.remove('hidden');
+      messageImage.removeAttribute('src');
+      messageImage.classList.add('hidden');
+      holdHint.textContent = 'MANTÉN PRESIONADO PARA LEER';
+      emptyState.classList.remove('hidden');
+    }
+
+    function displayMessage(msg) {
+      if (burnTimer) {
+        clearTimeout(burnTimer);
+        burnTimer = null;
+      }
+      if (activeMessage && activeMessage.url) {
+        URL.revokeObjectURL(activeMessage.url);
+      }
+      activeMessage = { type: msg.type, url: null };
+      burning = false;
+      emptyState.classList.add('hidden');
+      messageCard.classList.remove('hidden', 'burn');
+      messageContent.classList.remove('reveal-secret');
+      messageContent.classList.add('blur-secret');
+      holdHint.textContent = 'MANTÉN PRESIONADO PARA LEER';
+      if (msg.type === 'image') {
+        try {
+          const blob = new Blob([base64ToBytes(msg.data)], { type: msg.mime || 'image/jpeg' });
+          const url = URL.createObjectURL(blob);
+          activeMessage = { type: 'image', url };
+          messageText.textContent = '';
+          messageText.classList.add('hidden');
+          messageImage.src = url;
+          messageImage.classList.remove('hidden');
+        } catch (e) {
+          hideMessageNow();
+          setStatus('IMAGEN NO VÁLIDA', 3000);
+          if (state.roomHash) setTimeout(pollOnce, 0);
+        }
+      } else {
+        activeMessage = { type: 'text' };
+        messageImage.removeAttribute('src');
+        messageImage.classList.add('hidden');
+        messageText.textContent = msg.text;
+        messageText.classList.remove('hidden');
+      }
+    }
+
+    function burnMessage() {
+      if (activeMessage === null || burning) return;
+      burning = true;
+      const sessionAtStart = state.sessionId;
+      messageContent.classList.remove('blur-secret', 'reveal-secret');
+      messageCard.classList.add('burn');
+      holdHint.textContent = '';
+      const finish = () => {
+        if (burnTimer) {
+          clearTimeout(burnTimer);
+          burnTimer = null;
+        }
+        if (state.sessionId !== sessionAtStart) return;
+        hideMessageNow();
+        if (state.roomHash) {
+          pollOnce();
+        }
+      };
+      burnTimer = setTimeout(finish, 460);
+    }
+
+    function revealMessage(event) {
+      if (activeMessage === null || burning) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      messageContent.classList.remove('blur-secret');
+      messageContent.classList.add('reveal-secret');
+      holdHint.textContent = 'SUELTA PARA QUEMAR';
+    }
+
+    async function pollOnce() {
+      if (!state.roomHash || !state.key || activeMessage !== null || burning || pollInFlight) return;
+      pollInFlight = true;
+      const sessionAtStart = state.sessionId;
+      try {
+        const url = './poll.php?room_hash=' + encodeURIComponent(state.roomHash) +
+          '&sender_id=' + encodeURIComponent(state.senderId);
+        const response = await fetch(url, { cache: 'no-store' });
+        const data = await response.json();
+        if (sessionAtStart !== state.sessionId || !state.roomHash) return;
+        if (!response.ok) {
+          throw new Error(data.error || 'Error de conexión');
+        }
+        if (data.has_message && data.ciphertext && data.iv) {
+          const raw = await decryptMessage(data.ciphertext, data.iv);
+          if (sessionAtStart !== state.sessionId || !state.roomHash) return;
+          displayMessage(parseEnvelope(raw));
+        }
+      } catch (e) {
+        if (sessionAtStart === state.sessionId && state.roomHash) {
+          setStatus('SIN CONEXIÓN', 3000);
+        }
+      } finally {
+        pollInFlight = false;
+      }
+    }
+
+    function startPolling() {
+      stopPolling();
+      pollOnce();
+      pollTimer = setInterval(pollOnce, 2000);
+    }
+
+    function stopPolling() {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function getSavedRoom() {
+      try {
+        return localStorage.getItem(ROOM_STORAGE_KEY) || '';
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function saveRoom(roomCode) {
+      try {
+        localStorage.setItem(ROOM_STORAGE_KEY, roomCode);
+      } catch (e) {}
+    }
+
+    function clearSavedRoom() {
+      try {
+        localStorage.removeItem(ROOM_STORAGE_KEY);
+      } catch (e) {}
+    }
+
+    function setExitMenu(open) {
+      exitMenu.classList.toggle('hidden', !open);
+      exitBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    function getPushPreference() {
+      try {
+        return localStorage.getItem(PUSH_PREF_KEY) === '1';
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function setPushPreference(enabled) {
+      try {
+        if (enabled) {
+          localStorage.setItem(PUSH_PREF_KEY, '1');
+        } else {
+          localStorage.removeItem(PUSH_PREF_KEY);
+        }
+      } catch (e) {}
+    }
+
+    function isPushSupported() {
+      return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+    }
+
+    function updateNotifButton() {
+      if (!isPushSupported()) {
+        notifBtn.textContent = 'NOTIFICACIONES NO DISPONIBLES';
+        notifBtn.disabled = true;
+        return;
+      }
+      if (pushBusy) {
+        notifBtn.textContent = pushActive ? 'NOTIFICACIONES ACTIVAS' : 'ACTIVANDO...';
+        notifBtn.disabled = true;
+        return;
+      }
+      if (pushActive) {
+        notifBtn.textContent = 'NOTIFICACIONES ACTIVAS';
+        notifBtn.disabled = true;
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        notifBtn.textContent = 'PERMISO DENEGADO';
+        notifBtn.disabled = true;
+        return;
+      }
+      notifBtn.textContent = 'ACTIVAR NOTIFICACIONES';
+      notifBtn.disabled = !state.key;
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = atob(base64);
+      const output = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; i++) {
+        output[i] = rawData.charCodeAt(i);
+      }
+      return output;
+    }
+
+    async function getVapidPublicKey() {
+      if (vapidPublicKeyCache) return vapidPublicKeyCache;
+      const response = await fetch('./push.php', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok || !data.publicKey) {
+        throw new Error(data.error || 'Push unavailable');
+      }
+      vapidPublicKeyCache = data.publicKey;
+      return vapidPublicKeyCache;
+    }
+
+    async function ensurePushSubscription() {
+      const registration = await navigator.serviceWorker.ready;
+      const publicKey = await getVapidPublicKey();
+      let subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(publicKey)
+        });
+      }
+      return subscription;
+    }
+
+    function serializeSubscription(subscription) {
+      const json = subscription.toJSON ? subscription.toJSON() : {};
+      const endpoint = json.endpoint || subscription.endpoint;
+      const keys = json.keys || {};
+      return {
+        endpoint,
+        keys: {
+          p256dh: keys.p256dh || '',
+          auth: keys.auth || ''
+        }
+      };
+    }
+
+    async function registerPushForRoom() {
+      const roomHash = state.roomHash;
+      const clientId = state.clientId;
+      if (!roomHash || !clientId) {
+        throw new Error('No room');
+      }
+      const subscription = await ensurePushSubscription();
+      if (state.roomHash !== roomHash || state.clientId !== clientId) {
+        throw new Error('Room changed');
+      }
+      const payload = serializeSubscription(subscription);
+      const response = await fetch('./push.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'subscribe',
+          room_hash: roomHash,
+          client_id: clientId,
+          subscription: payload
+        })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Subscribe failed');
+      }
+      pushActive = true;
+      setPushPreference(true);
+    }
+
+    async function activateNotifications() {
+      if (pushBusy || !state.roomHash || !state.key) return;
+      if (!isPushSupported()) {
+        updateNotifButton();
+        return;
+      }
+      pushBusy = true;
+      updateNotifButton();
+      try {
+        let permission = Notification.permission;
+        if (permission === 'default') {
+          permission = await Notification.requestPermission();
+        }
+        if (permission !== 'granted') {
+          pushActive = false;
+          setPushPreference(false);
+          updateNotifButton();
+          return;
+        }
+        await registerPushForRoom();
+      } catch (e) {
+        pushActive = false;
+        setStatus('NO SE PUDIERON ACTIVAR LOS AVISOS', 3500);
+      } finally {
+        pushBusy = false;
+        updateNotifButton();
+      }
+    }
+
+    async function syncPushForRoom() {
+      if (!state.roomHash || !state.clientId) return;
+      if (!isPushSupported() || !getPushPreference() || Notification.permission !== 'granted') {
+        pushActive = false;
+        updateNotifButton();
+        return;
+      }
+      pushBusy = true;
+      updateNotifButton();
+      try {
+        await registerPushForRoom();
+      } catch (e) {
+        pushActive = false;
+      } finally {
+        pushBusy = false;
+        updateNotifButton();
+      }
+    }
+
+    async function unsubscribePushForRoom() {
+      const roomHash = state.roomHash;
+      const clientId = state.clientId;
+      pushActive = false;
+      setPushPreference(false);
+      if (isPushSupported()) {
+        try {
+          const registration = await navigator.serviceWorker.getRegistration();
+          if (registration) {
+            const subscription = await registration.pushManager.getSubscription();
+            if (subscription) {
+              try {
+                await subscription.unsubscribe();
+              } catch (e) {}
+            }
+          }
+        } catch (e) {}
+      }
+      if (!roomHash || !clientId) return;
+      try {
+        await fetch('./push.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'unsubscribe',
+            room_hash: roomHash,
+            client_id: clientId
+          })
+        });
+      } catch (e) {}
+    }
+
+    function randomBytes(length) {
+      const bytes = new Uint8Array(length);
+      if (window.crypto && crypto.getRandomValues) {
+        crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < length; i++) {
+          bytes[i] = Math.floor(Math.random() * 256);
+        }
+      }
+      return bytes;
+    }
+
+    function generateRoomCode() {
+      const byteValues = randomBytes(8);
+      const hex = Array.from(byteValues)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      const wordBytes = randomBytes(2);
+      const wordIndex = ((wordBytes[0] << 8) | wordBytes[1]) % ROOM_WORDS.length;
+      return ROOM_WORDS[wordIndex] + '-' + hex;
+    }
+
+    function getRoomFromUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        return (params.get('room') || params.get('sala') || '').trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function extractRoomCode(text) {
+      const value = (text || '').trim();
+      if (!value) return '';
+      try {
+        const url = new URL(value);
+        if (url.protocol === 'http:' || url.protocol === 'https:') {
+          return (url.searchParams.get('room') || url.searchParams.get('sala') || '').trim();
+        }
+      } catch (e) {}
+      return value;
+    }
+
+    function buildRoomUrl(roomCode) {
+      return window.location.origin + window.location.pathname + '?room=' + encodeURIComponent(roomCode);
+    }
+
+    function ensureQrInstance() {
+      if (!qrInstance && typeof QRious === 'function') {
+        qrInstance = new QRious({
+          element: qrCanvas,
+          size: 512,
+          level: 'M',
+          padding: 16,
+          background: '#ffffff',
+          foreground: '#000000'
+        });
+      }
+      return qrInstance;
+    }
+
+    function openQrShare() {
+      if (!state.roomCode) return;
+      setExitMenu(false);
+      qrRoomCode.textContent = state.roomCode;
+      qrShareStatus.textContent = '';
+      const qr = ensureQrInstance();
+      if (qr) {
+        qr.value = buildRoomUrl(state.roomCode);
+      } else {
+        qrShareStatus.textContent = 'NO SE PUDO GENERAR EL QR';
+      }
+      qrShareModal.classList.remove('hidden');
+    }
+
+    function closeQrShare() {
+      qrShareModal.classList.add('hidden');
+      qrShareStatus.textContent = '';
+    }
+
+    async function shareRoomQr() {
+      if (!state.roomCode) return;
+      qrShareStatus.textContent = '';
+      const roomCode = state.roomCode;
+      const shareUrl = buildRoomUrl(roomCode);
+      const shareText = 'Código de sala: ' + roomCode + '\n' + shareUrl;
+      const qr = ensureQrInstance();
+      if (qr) {
+        const blob = await new Promise((resolve) => qrCanvas.toBlob(resolve, 'image/png'));
+        if (blob) {
+          const file = new File([blob], 'evanesce-sala.png', { type: 'image/png' });
+          let canShareFile = false;
+          if (navigator.canShare) {
+            try {
+              canShareFile = navigator.canShare({ files: [file] });
+            } catch (e) {
+              canShareFile = false;
+            }
+          }
+          if (navigator.share && canShareFile) {
+            try {
+              await navigator.share({
+                files: [file],
+                title: 'Evanesce',
+                text: shareText
+              });
+              qrShareStatus.textContent = 'COMPARTIDO';
+              return;
+            } catch (err) {
+              if (err && err.name === 'AbortError') return;
+            }
+          }
+        }
+      }
+      if (navigator.share) {
+        try {
+          await navigator.share({
+            title: 'Evanesce',
+            text: shareText,
+            url: shareUrl
+          });
+          qrShareStatus.textContent = 'COMPARTIDO';
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+        }
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(shareUrl);
+          qrShareStatus.textContent = 'ENLACE COPIADO';
+          return;
+        }
+      } catch (e) {}
+      qrShareStatus.textContent = 'NO SE PUDO COMPARTIR';
+    }
+
+    function closeScanModal() {
+      scanModal.classList.add('hidden');
+      scanStatus.textContent = '';
+      scanActive = false;
+      scanHandling = false;
+      const scanner = qrScanner;
+      qrScanner = null;
+      const wasStarting = scanStarting;
+      scanStarting = false;
+      if (scanner && !wasStarting) {
+        scanner.stop().catch(() => {}).finally(() => {
+          try { scanner.clear(); } catch (e) {}
+          try { if (!qrScanner) qrReader.innerHTML = ''; } catch (e) {}
+        });
+      } else if (!scanner) {
+        try { qrReader.innerHTML = ''; } catch (e) {}
+      }
+    }
+
+    async function openScanModal() {
+      scanModal.classList.remove('hidden');
+      scanActive = true;
+      scanHandling = false;
+      scanStarting = true;
+      scanStatus.textContent = 'SOLICITANDO CÁMARA...';
+      let scanner = null;
+      try {
+        if (typeof Html5Qrcode === 'undefined') {
+          throw new Error('Scanner unavailable');
+        }
+        scanner = new Html5Qrcode('qr-reader', { verbose: false });
+        qrScanner = scanner;
+        await scanner.start(
+          { facingMode: 'environment' },
+          {
+            fps: 10,
+            qrbox: (viewfinderWidth, viewfinderHeight) => {
+              const size = Math.max(120, Math.floor(Math.min(viewfinderWidth, viewfinderHeight) * 0.7));
+              return { width: size, height: size };
+            }
+          },
+          (decodedText) => handleScanSuccess(decodedText),
+          () => {}
+        );
+        scanStarting = false;
+        if (!scanActive || qrScanner !== scanner) {
+          await scanner.stop().catch(() => {});
+          try { scanner.clear(); } catch (e) {}
+          try { qrReader.innerHTML = ''; } catch (e) {}
+          return;
+        }
+        scanStatus.textContent = 'APUNTA AL QR DE LA SALA';
+      } catch (e) {
+        scanStarting = false;
+        if (qrScanner === scanner) qrScanner = null;
+        if (scanActive) {
+          scanStatus.textContent = 'NO SE PUDO ABRIR LA CÁMARA';
+          scanActive = false;
+        }
+        if (scanner) {
+          try { scanner.clear(); } catch (e2) {}
+        }
+        try { qrReader.innerHTML = ''; } catch (e2) {}
+      }
+    }
+
+    function handleScanSuccess(decodedText) {
+      if (!scanActive || scanHandling) return;
+      const code = extractRoomCode(decodedText);
+      if (!code) {
+        scanStatus.textContent = 'QR NO VÁLIDO';
+        return;
+      }
+      scanHandling = true;
+      closeScanModal();
+      roomInput.value = code;
+      enterRoom(code, true);
+    }
+
+    async function enterRoom(roomCode, persist) {
+      loginError.textContent = '';
+      if (!window.crypto || !crypto.subtle) {
+        loginError.textContent = 'Se requiere HTTPS o localhost para cifrar';
+        return false;
+      }
+
+      enterBtn.disabled = true;
+      try {
+        const roomHash = await sha256Hex(roomCode);
+        const key = await deriveKey(roomCode, roomHash);
+        state.sessionId += 1;
+        state.roomCode = roomCode;
+        state.roomHash = roomHash;
+        state.key = key;
+        state.senderId = getSenderId();
+        state.clientId = getClientId();
+        sending = false;
+        photoProcessing = false;
+        if (persist) saveRoom(roomCode);
+        setExitMenu(false);
+        closeQrShare();
+        hideMessageNow();
+        clearSelectedPhoto();
+        setStatus('');
+        roomInput.value = '';
+        loginScreen.classList.add('hidden');
+        chatScreen.classList.remove('hidden');
+        updateComposerState();
+        updateNotifButton();
+        startPolling();
+        syncPushForRoom();
+        messageInput.focus();
+        return true;
+      } catch (e) {
+        loginError.textContent = 'No se pudo iniciar la sala';
+        return false;
+      } finally {
+        enterBtn.disabled = false;
+      }
+    }
+
+    async function handleEnter() {
+      loginError.textContent = '';
+      const roomCode = roomInput.value.trim();
+      if (!roomCode) {
+        loginError.textContent = 'Ingresa un código de sala';
+        return;
+      }
+      await enterRoom(roomCode, true);
+    }
+
+    function performExit() {
+      unsubscribePushForRoom();
+      clearSavedRoom();
+      setExitMenu(false);
+      closeQrShare();
+      stopPolling();
+      state.sessionId += 1;
+      state.roomCode = '';
+      state.roomHash = '';
+      state.key = null;
+      state.clientId = '';
+      sending = false;
+      photoProcessing = false;
+      pushActive = false;
+      hideMessageNow();
+      clearSelectedPhoto();
+      setStatus('');
+      messageInput.value = '';
+      loginError.textContent = '';
+      chatScreen.classList.add('hidden');
+      loginScreen.classList.remove('hidden');
+      updateComposerState();
+      updateNotifButton();
+      roomInput.focus();
+    }
+
+    async function handlePhotoSelect() {
+      const file = photoInput.files && photoInput.files[0];
+      photoInput.value = '';
+      if (!file) return;
+      const sessionAtStart = state.sessionId;
+      photoProcessing = true;
+      updateComposerState();
+      setStatus('PROCESANDO IMAGEN...');
+      try {
+        const result = await compressImage(file);
+        if (sessionAtStart !== state.sessionId || !state.key) {
+          URL.revokeObjectURL(result.previewUrl);
+          return;
+        }
+        clearSelectedPhoto();
+        selectedPhoto = result;
+        photoPreview.src = result.previewUrl;
+        photoInfo.textContent = 'FOTO LISTA · ' + formatSize(result.blob.size);
+        photoPreviewWrap.classList.remove('hidden');
+        setStatus('');
+      } catch (e) {
+        if (sessionAtStart === state.sessionId && state.key) {
+          setStatus('IMAGEN NO VÁLIDA O DEMASIADO GRANDE', 3500);
+        }
+      } finally {
+        if (sessionAtStart === state.sessionId) {
+          photoProcessing = false;
+          updateComposerState();
+        }
+      }
+    }
+
+    async function handleSend(event) {
+      event.preventDefault();
+      if (!state.key || sending || photoProcessing) return;
+      const usingPhoto = selectedPhoto !== null;
+      let envelope;
+      if (usingPhoto) {
+        envelope = selectedPhoto.envelope;
+      } else {
+        const text = messageInput.value.trim();
+        if (!text) return;
+        envelope = JSON.stringify({ type: 'text', text });
+      }
+      const sessionAtStart = state.sessionId;
+      sending = true;
+      updateComposerState();
+      try {
+        const payload = await encryptMessage(envelope);
+        const response = await fetch('./send.php', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            room_hash: state.roomHash,
+            sender_id: state.senderId,
+            client_id: state.clientId,
+            ciphertext: payload.ciphertext,
+            iv: payload.iv
+          })
+        });
+        const data = await response.json();
+        if (sessionAtStart !== state.sessionId) return;
+        if (!response.ok) {
+          throw new Error(data.error || 'Error al enviar');
+        }
+        if (usingPhoto) {
+          clearSelectedPhoto();
+        } else {
+          messageInput.value = '';
+        }
+        setStatus('MENSAJE ENVIADO', 2500);
+      } catch (e) {
+        if (sessionAtStart === state.sessionId) {
+          setStatus('ERROR AL ENVIAR', 3000);
+        }
+      } finally {
+        if (sessionAtStart === state.sessionId) {
+          sending = false;
+          updateComposerState();
+          if (!selectedPhoto) messageInput.focus();
+        }
+      }
+    }
+
+    enterBtn.addEventListener('click', handleEnter);
+    roomInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        handleEnter();
+      }
+    });
+    randomRoomBtn.addEventListener('click', () => {
+      loginError.textContent = '';
+      const code = generateRoomCode();
+      roomInput.value = code;
+      enterRoom(code, true);
+    });
+    scanQrBtn.addEventListener('click', openScanModal);
+    scanClose.addEventListener('click', closeScanModal);
+    qrShareBtn.addEventListener('click', openQrShare);
+    qrShareClose.addEventListener('click', closeQrShare);
+    qrShareAction.addEventListener('click', shareRoomQr);
+    notifBtn.addEventListener('click', activateNotifications);
+    exitBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setExitMenu(exitMenu.classList.contains('hidden'));
+    });
+    exitConfirm.addEventListener('click', performExit);
+    exitCancel.addEventListener('click', () => setExitMenu(false));
+    document.addEventListener('click', (event) => {
+      if (!exitMenu.classList.contains('hidden') && !exitMenu.contains(event.target) && event.target !== exitBtn) {
+        setExitMenu(false);
+      }
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        setExitMenu(false);
+        closeQrShare();
+        if (!scanModal.classList.contains('hidden')) closeScanModal();
+      }
+    });
+    sendForm.addEventListener('submit', handleSend);
+    messageInput.addEventListener('input', updateComposerState);
+    photoBtn.addEventListener('click', () => {
+      if (!photoBtn.disabled) photoInput.click();
+    });
+    photoInput.addEventListener('change', handlePhotoSelect);
+    photoRemove.addEventListener('click', () => {
+      if (sending || photoProcessing) return;
+      clearSelectedPhoto();
+      updateComposerState();
+      messageInput.focus();
+    });
+
+    messageCard.addEventListener('pointerdown', revealMessage);
+    messageCard.addEventListener('pointerup', burnMessage);
+    messageCard.addEventListener('pointercancel', burnMessage);
+    messageCard.addEventListener('pointerleave', burnMessage);
+    messageCard.addEventListener('contextmenu', (event) => event.preventDefault());
+    messageCard.addEventListener('dragstart', (event) => event.preventDefault());
+
+    window.addEventListener('blur', () => {
+      if (activeMessage !== null) burnMessage();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && activeMessage !== null) {
+        burnMessage();
+      }
+    });
+
+    updateComposerState();
+    updateNotifButton();
+    const urlRoom = getRoomFromUrl();
+    if (urlRoom) {
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+      } catch (e) {}
+    }
+    const initialRoom = urlRoom || getSavedRoom();
+    if (initialRoom) {
+      enterRoom(initialRoom, true);
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
