@@ -4,6 +4,17 @@ Aplicación de mensajería efímera con cifrado de extremo a extremo (E2EE), pen
 
 **Demo:** https://evanesce.45.79.220.248.sslip.io/
 
+## Inspiración
+
+Este proyecto está inspirado en **Evanesce**, la aplicación de mensajería clandestina que aparece en la cuarta temporada de la serie ***You*** (Netflix), ambientada en Londres.
+
+En la trama, Joe Goldberg la describe como *"la favorita de la élite y los paranoicos"*. Funciona como un canal de comunicación anónimo y sin rastro:
+* **Mensajes efímeros:** Cada texto se autodestruye segundos después de ser leído, sin dejar historial ni caché.
+* **Cero evidencia:** Bloquea capturas de pantalla y está pensada para que nadie pueda rastrear la conversación ni la identidad real de los participantes.
+* **Estética minimalista:** Interfaz oscura, críptica y un ícono discreto (`e` en minúscula sobre fondo negro) diseñado para pasar desapercibido en la pantalla de bloqueo.
+
+*Nota: **Evanesce** es una app ficticia creada para la serie; este repositorio es una implementación real inspirada en ese concepto como PWA minimalista con cifrado en el cliente (AES-GCM 256-bit).*
+
 ## Capturas
 
 | Escritorio | Móvil |
